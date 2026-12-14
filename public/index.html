@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>일기장</title>
+  <style>
+    body {
+      font-family: 'Malgun Gothic', sans-serif;
+      max-width: 700px;
+      margin: 40px auto;
+      padding: 0 20px;
+      background-color: #f9f9f9;
+      color: #333;
+    }
+    h1 { text-align: center; margin-bottom: 30px; }
+    .form-box {
+      background: #fff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      margin-bottom: 30px;
+    }
+    input[type="text"], textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      margin-bottom: 12px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 15px;
+    }
+    textarea { height: 110px; resize: vertical; }
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn-primary { background-color: #2b6cb0; color: white; }
+    .btn-cancel { background-color: #718096; color: white; margin-left: 6px; display: none; }
+    .btn-edit { background-color: #38a169; color: white; margin-right: 6px; }
+    .btn-delete { background-color: #e53e3e; color: white; }
+    .diary-item {
+      background: #fff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+      margin-bottom: 16px;
+    }
+    .diary-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .diary-title { font-size: 18px; font-weight: bold; }
+    .diary-date { font-size: 13px; color: #777; }
+    .diary-content { white-space: pre-wrap; line-height: 1.6; margin-bottom: 15px; }
+    .diary-actions { text-align: right; }
+  </style>
+</head>
+<body>
+  <h1>나의 일기장</h1>
+
+  <div class="form-box">
+    <h3 id="form-title">새 일기 쓰기</h3>
+    <input type="hidden" id="diary-id">
+    <input type="text" id="title" placeholder="제목을 입력하세요" required>
+    <textarea id="content" placeholder="오늘의 일기를 작성하세요" required></textarea>
+    <button class="btn-primary" id="submit-btn" onclick="saveDiary()">저장하기</button>
+    <button class="btn-cancel" id="cancel-btn" onclick="resetForm()">수정 취소</button>
+  </div>
+
+  <div id="diary-list"></div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', fetchDiaries);
+
+    async function fetchDiaries() {
+      const res = await fetch('/api/diaries');
+      const diaries = await res.json();
+      const listEl = document.getElementById('diary-list');
+      listEl.innerHTML = '';
+
+      if (diaries.length === 0) {
+        listEl.innerHTML = '<p style="text-align:center; color:#777;">작성된 일기가 없습니다.</p>';
+        return;
+      }
+
+      diaries.forEach(diary => {
+        const dateStr = new Date(diary.createdAt).toLocaleString('ko-KR');
+        const item = document.createElement('div');
+        item.className = 'diary-item';
+        item.innerHTML = `
+          <div class="diary-header">
+            <span class="diary-title">${escapeHtml(diary.title)}</span>
+            <span class="diary-date">${dateStr}</span>
+          </div>
+          <div class="diary-content">${escapeHtml(diary.content)}</div>
+          <div class="diary-actions">
+            <button class="btn-edit" onclick="editMode('${diary._id}', '${escapeJs(diary.title)}', '${escapeJs(diary.content)}')">수정</button>
+            <button class="btn-delete" onclick="deleteDiary('${diary._id}')">삭제</button>
+          </div>
+        `;
+        listEl.appendChild(item);
+      });
+    }
+
+    async function saveDiary() {
+      const id = document.getElementById('diary-id').value;
+      const title = document.getElementById('title').value.trim();
+      const content = document.getElementById('content').value.trim();
+
+      if (!title || !content) {
+        alert('제목과 내용을 모두 입력해주세요.');
+        return;
+      }
+
+      const method = id ? 'PUT' : 'POST';
+      const url = id ? `/api/diaries/${id}` : '/api/diaries';
+
+      const res = await fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, content })
+      });
+
+      if (res.ok) {
+        resetForm();
+        fetchDiaries();
+      } else {
+        alert('저장에 실패했습니다.');
+      }
+    }
+
+    function editMode(id, title, content) {
+      document.getElementById('diary-id').value = id;
+      document.getElementById('title').value = title;
+      document.getElementById('content').value = content;
+      document.getElementById('form-title').innerText = '일기 수정하기';
+      document.getElementById('submit-btn').innerText = '수정 완료';
+      document.getElementById('cancel-btn').style.display = 'inline-block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetForm() {
+      document.getElementById('diary-id').value = '';
+      document.getElementById('title').value = '';
+      document.getElementById('content').value = '';
+      document.getElementById('form-title').innerText = '새 일기 쓰기';
+      document.getElementById('submit-btn').innerText = '저장하기';
+      document.getElementById('cancel-btn').style.display = 'none';
+    }
+
+    async function deleteDiary(id) {
+      if (!confirm('정말 이 일기를 삭제하시겠습니까?')) return;
+
+      const res = await fetch(`/api/diaries/${id}`, {
+        method: 'DELETE'
+      });
+
+      if (res.ok) {
+        fetchDiaries();
+      } else {
+        alert('삭제에 실패했습니다.');
+      }
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[m]);
+    }
+    function escapeJs(str) {
+      return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '');
+    }
+  </script>
+</body>
+</html>
